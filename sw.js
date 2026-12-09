@@ -1,5 +1,5 @@
 // Service worker : app utilisable hors ligne (les statuts viennent toujours de Supabase en ligne)
-const CACHE = 'suivi-s8-v2';
+const CACHE = 'suivi-s8-v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
