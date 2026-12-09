@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des actions – Session conjointe Secteur 8</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#0E3D5E; --red:#7F2A2A; --grey:#595959; --line:#D0D7DE; --bg:#F6F8FA;
+          --done:#E2EFDA; --doing:#FFF2CC; --plan:#DDEBF7; --late:#F8D7DA; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'EB Garamond', Garamond, Georgia, serif; font-size:17px; color:#1f2328; background:var(--bg); }
+  header { background:var(--navy); color:#fff; padding:22px 24px 18px; }
+  header h1 { margin:0; font-size:28px; font-weight:700; }
+  header p { margin:4px 0 0; color:#E8C9C9; font-weight:600; }
+  main { max-width:1150px; margin:0 auto; padding:20px 16px 60px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+  .kpi { background:#fff; border:1px solid var(--line); border-top:4px solid var(--navy); padding:12px 14px; }
+  .kpi b { display:block; font-size:30px; color:var(--navy); line-height:1.1; }
+  .kpi span { color:var(--grey); font-size:15px; }
+  .kpi.red { border-top-color:var(--red); } .kpi.red b { color:var(--red); }
+  .bar { height:8px; background:#E5E9EE; margin-top:8px; } .bar i { display:block; height:100%; background:var(--navy); }
+  h2 { color:var(--navy); font-size:22px; margin:26px 0 10px; border-bottom:2px solid var(--navy); padding-bottom:4px; }
+  .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px; }
+  select, input, button { font-family:inherit; font-size:16px; padding:6px 10px; border:1px solid var(--line); background:#fff; }
+  button { cursor:pointer; background:var(--navy); color:#fff; border-color:var(--navy); }
+  button.ghost { background:#fff; color:var(--navy); }
+  table { width:100%; border-collapse:collapse; background:#fff; }
+  th { background:var(--navy); color:#fff; text-align:left; padding:8px 10px; font-weight:600; position:sticky; top:0; }
+  td { border:1px solid var(--line); padding:7px 10px; vertical-align:top; }
+  tr.s-Réalisé td.st { background:var(--done); } tr.s-En-cours td.st { background:var(--doing); }
+  tr.s-Prévu td.st { background:var(--plan); } tr.late td.due { color:var(--red); font-weight:700; }
+  tr.s-Réalisé td.act { color:var(--grey); text-decoration:line-through; }
+  td.st select { width:100%; background:transparent; border:none; padding:2px; }
+  .tag { display:inline-block; font-size:13px; color:var(--red); font-weight:600; }
+  .comm { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+  .card { background:#fff; border:1px solid var(--line); padding:12px 14px; }
+  .card h3 { margin:0 0 2px; color:var(--red); font-size:18px; }
+  .card small { color:var(--grey); display:block; line-height:1.35; }
+  form.add { display:grid; grid-template-columns:2fr 1.2fr 1fr auto; gap:8px; margin-top:12px; }
+  footer { color:var(--grey); font-size:14px; margin-top:30px; text-align:center; }
+  @media (max-width:700px){ form.add{grid-template-columns:1fr;} td,th{font-size:15px;} .hide-m{display:none;} }
+  @media print { header{background:#fff;color:var(--navy);} .filters,form.add,.tools{display:none;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Suivi des actions</h1>
+  <p>Session conjointe du Secteur 8 – samedi 19 décembre 2026 · Thème : « La solidarité »</p>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+
+  <h2>Actions</h2>
+  <div class="filters">
+    <select id="fComm"><option value="">Toutes les commissions</option></select>
+    <select id="fStat"><option value="">Tous les statuts</option></select>
+    <input id="fText" type="search" placeholder="Rechercher…">
+    <span class="tools" style="margin-left:auto;display:flex;gap:8px">
+      <button class="ghost" id="bExport" title="Télécharger les statuts au format CSV">Exporter CSV</button>
+      <button class="ghost" id="bPrint">Imprimer</button>
+      <button class="ghost" id="bReset" title="Revenir aux statuts du dernier compte rendu">Réinitialiser</button>
+    </span>
+  </div>
+  <table>
+    <thead><tr><th>Action</th><th>Responsable</th><th>Échéance</th><th class="hide-m">Réunion</th><th style="width:130px">Statut</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <form class="add" id="addForm">
+    <input name="a" placeholder="Nouvelle action" required>
+    <input name="r" placeholder="Responsable" required>
+    <input name="d" type="date" required>
+    <button>Ajouter</button>
+  </form>
+
+  <h2>Commissions</h2>
+  <div class="comm" id="comm"></div>
+
+  <h2>Prochaine réunion</h2>
+  <p id="next"></p>
+
+  <footer>Les statuts modifiés sont enregistrés dans ce navigateur. Rapporteur : M. Jean-Pierre MOUZELE.</footer>
+</main>
+
+<script>
+const SESSION = '2026-12-19';
+const NEXT = { date:'2026-12-09', label:'Mercredi 9 décembre 2026 à 20 h 00, en ligne' };
+const STATUTS = ['À faire','En cours','Prévu','Réalisé'];
+
+const COMMISSIONS = [
+  { nom:'Logistique', pres:'Mariam DIALLO PARE', vice:'Leader du club Ouaga Éveil', role:'Implantation de la salle au restaurant Mama Africa et matériel Toastmasters (bannières, chronomètre, cartons, sonorisation).' },
+  { nom:'Restauration', pres:'Présidente du club Ouaga Élite', vice:'Leader du club Trade Star', role:'Relation avec le restaurant Mama Africa, formule adaptée au budget des membres, fluidité du service.' },
+  { nom:'Finances', pres:'Trésorier du club Trade Star', vice:'Leader du club Select Advanced', role:'Collecte des cotisations repas, budget prévisionnel, règlement des factures.' },
+  { nom:'Communication', pres:'VPRP du club UN&PARTNERS', vice:'Président du club Select Advanced', role:'Promotion de l’événement et visuels pour mobiliser les membres des 5 clubs.' },
+  { nom:'Programme', pres:'Scarlett ZONGO', vice:'VPE du club Ouaga Éveil', role:'Élaboration du programme, répartition des rôles et des discours.' },
+];
+
+// c = commission utilisée pour le filtre
+const DEFAULT = [
+  { a:'Désigner la vice-présidente de la Commission Logistique', r:'Commission Logistique', c:'Logistique', d:'2026-12-05', m:'3e', s:'Réalisé' },
+  { a:'Louer les chaises, tables et nappes blanches', r:'Commission Logistique', c:'Logistique', d:'2026-12-18', m:'3e', s:'À faire' },
+  { a:'Transmettre le budget logistique (50 000 FCFA) à la Commission Finances', r:'Commission Logistique', c:'Logistique', d:'2026-12-09', m:'3e', s:'À faire' },
+  { a:'Visiter le restaurant Mama Africa (17 h 00)', r:'Saïda, Mariam, Restauration, PCO, CoPCO', c:'Logistique', d:'2026-12-09', m:'3e', s:'Prévu' },
+  { a:'Diffuser le menu retenu (4 000 FCFA / personne)', r:'Commission Restauration', c:'Restauration', d:'2026-12-09', m:'3e', s:'À faire' },
+  { a:'Organiser la pause-café et les boissons (eau, bière, vin)', r:'Commission Restauration', c:'Restauration', d:'2026-12-18', m:'3e', s:'À faire' },
+  { a:'Compiler les budgets de toutes les commissions', r:'Commission Finances', c:'Finances', d:'2026-12-09', m:'3e', s:'En cours' },
+  { a:'Adresser les lettres de demande de contribution aux présidents de clubs', r:'Commission Finances', c:'Finances', d:'2026-12-07', m:'3e', s:'À faire' },
+  { a:'Identifier et solliciter des sponsors', r:'Commission Finances', c:'Finances', d:'2026-12-09', m:'3e', s:'À faire' },
+  { a:'Centraliser la collecte des cotisations repas', r:'Commission Finances', c:'Finances', d:'2026-12-18', m:'2e', s:'À faire' },
+  { a:'Lancer la fiche individuelle d’inscription', r:'Commission Communication', c:'Communication', d:'2026-12-07', m:'3e', s:'En cours' },
+  { a:'Finaliser le visuel', r:'Commission Communication', c:'Communication', d:'2026-12-09', m:'3e', s:'En cours' },
+  { a:'Intégrer le paiement à la communication', r:'Communication / Finances', c:'Communication', d:'2026-12-09', m:'3e', s:'À faire' },
+  { a:'Transmettre le programme aux VPE des clubs', r:'Équipe Programme', c:'Programme', d:'2026-12-09', m:'3e', s:'En cours' },
+  { a:'Mobiliser les membres (objectif : 60 participants)', r:'Chaque club / VPE', c:'Clubs', d:'2026-12-18', m:'2e', s:'En cours' },
+];
+
+const KEY = 'suivi-secteur8-v1';
+let data;
+try { data = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { data = null; }
+if (!Array.isArray(data)) data = structuredClone(DEFAULT);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+
+const today = new Date(); today.setHours(0,0,0,0);
+const fmt = iso => new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isLate = x => x.s !== 'Réalisé' && x.s !== 'Prévu' && new Date(x.d + 'T00:00:00') < today;
+
+const $ = id => document.getElementById(id);
+const comms = [...new Set(DEFAULT.map(x => x.c))];
+comms.forEach(c => $('fComm').insertAdjacentHTML('beforeend', `<option>${esc(c)}</option>`));
+STATUTS.concat(['En retard']).forEach(s => $('fStat').insertAdjacentHTML('beforeend', `<option>${s}</option>`));
+
+function render() {
+  const fc = $('fComm').value, fs = $('fStat').value, ft = $('fText').value.toLowerCase();
+  const list = data.map((x, i) => ({ ...x, i }))
+    .filter(x => (!fc || x.c === fc) && (!fs || (fs === 'En retard' ? isLate(x) : x.s === fs))
+      && (!ft || (x.a + ' ' + x.r).toLowerCase().includes(ft)))
+    .sort((a, b) => (a.s === 'Réalisé') - (b.s === 'Réalisé') || a.d.localeCompare(b.d));
+  $('rows').innerHTML = list.map(x => `
+    <tr class="s-${x.s.replace(' ', '-')}${isLate(x) ? ' late' : ''}">
+      <td class="act">${esc(x.a)}${isLate(x) ? ' <span class="tag">· en retard</span>' : ''}</td>
+      <td>${esc(x.r)}</td>
+      <td class="due">${fmt(x.d)}</td>
+      <td class="hide-m">${esc(x.m)} réunion</td>
+      <td class="st"><select data-i="${x.i}">${STATUTS.map(s => `<option${s === x.s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
+    </tr>`).join('') || '<tr><td colspan="5">Aucune action.</td></tr>';
+
+  const n = data.length, done = data.filter(x => x.s === 'Réalisé').length;
+  const late = data.filter(isLate).length, doing = data.filter(x => x.s === 'En cours').length;
+  const days = Math.round((new Date(SESSION + 'T00:00:00') - today) / 864e5);
+  $('kpis').innerHTML = `
+    <div class="kpi"><b>${days > 0 ? 'J-' + days : days === 0 ? 'Jour J' : 'Terminé'}</b><span>avant la session du 19 décembre</span></div>
+    <div class="kpi"><b>${Math.round(done / n * 100)} %</b><span>${done} / ${n} actions réalisées</span><div class="bar"><i style="width:${done / n * 100}%"></i></div></div>
+    <div class="kpi"><b>${doing}</b><span>actions en cours</span></div>
+    <div class="kpi red"><b>${late}</b><span>actions en retard</span></div>`;
+
+  $('comm').innerHTML = COMMISSIONS.map(c => {
+    const a = data.filter(x => x.c === c.nom), d = a.filter(x => x.s === 'Réalisé').length;
+    return `<div class="card"><h3>${esc(c.nom)}</h3>
+      <small><b>Présidence :</b> ${esc(c.pres)}<br><b>Vice-présidence :</b> ${esc(c.vice)}</small>
+      <small style="margin-top:6px">${esc(c.role)}</small>
+      <div class="bar"><i style="width:${a.length ? d / a.length * 100 : 0}%"></i></div>
+      <small>${d} / ${a.length} actions réalisées</small></div>`;
+  }).join('');
+
+  const nd = new Date(NEXT.date + 'T00:00:00');
+  $('next').textContent = nd >= today ? NEXT.label : 'Date de la prochaine réunion à confirmer (dernière : ' + NEXT.label + ').';
+}
+
+$('rows').addEventListener('change', e => { if (e.target.dataset.i) { data[e.target.dataset.i].s = e.target.value; save(); render(); } });
+['fComm','fStat'].forEach(id => $(id).addEventListener('change', render));
+$('fText').addEventListener('input', render);
+$('addForm').addEventListener('submit', e => {
+  e.preventDefault(); const f = e.target;
+  const r = f.r.value.trim(), c = COMMISSIONS.find(k => r.toLowerCase().includes(k.nom.toLowerCase()));
+  data.push({ a:f.a.value.trim(), r, c: c ? c.nom : 'Autres', d:f.d.value, m:'Nouvelle', s:'À faire' });
+  save(); f.reset(); render();
+});
+$('bReset').addEventListener('click', () => { if (!confirm('Revenir aux statuts du dernier compte rendu ? Vos changements seront perdus.')) return; data = structuredClone(DEFAULT); save(); render(); });
+$('bPrint').addEventListener('click', () => window.print());
+$('bExport').addEventListener('click', () => {
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = 'Action;Responsable;Échéance;Réunion;Statut\n' + data.map(x => [x.a, x.r, x.d, x.m, x.s].map(q).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type:'text/csv' }));
+  a.download = 'suivi-actions-secteur8.csv'; a.click();
+});
+render();
+</script>
+</body>
+</html>
