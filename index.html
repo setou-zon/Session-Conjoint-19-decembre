@@ -42,6 +42,10 @@
   tr.s-Réalisé td.st { background:var(--done); } tr.s-En-cours td.st { background:var(--doing); }
   tr.s-Prévu td.st { background:var(--plan); } tr.late td.due { color:var(--red); font-weight:700; }
   tr.s-Réalisé td.act { color:var(--grey); text-decoration:line-through; }
+  td.cm-cell { padding:4px 6px; }
+  textarea.cm { width:100%; font-family:inherit; font-size:15px; border:1px solid transparent; background:transparent; resize:vertical; padding:4px; min-height:38px; }
+  textarea.cm:hover, textarea.cm:focus { border-color:var(--line); background:#fff; outline:none; }
+  .cm-ok { font-size:12px; color:#3A7D44; }
   td.st select { width:100%; background:transparent; border:none; padding:2px; }
   .tag { display:inline-block; font-size:13px; color:var(--red); font-weight:600; }
   .comm { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
@@ -75,7 +79,7 @@
     </span>
   </div>
   <table>
-    <thead><tr><th>Action</th><th>Responsable</th><th>Échéance</th><th class="hide-m">Réunion</th><th style="width:130px">Statut</th></tr></thead>
+    <thead><tr><th>Action</th><th>Responsable</th><th>Échéance</th><th class="hide-m">Réunion</th><th style="width:130px">Statut</th><th style="width:24%">Commentaire</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
   <form class="add" id="addForm">
@@ -132,7 +136,7 @@ const SB_URL = 'https://didtcctmmkhostpwccpq.supabase.co';
 const SB_KEY = 'sb_publishable_jVKCNJE9bVhBlkYKx60kmA__1iOnhnb';
 const H = { apikey: SB_KEY, 'Content-Type': 'application/json' };
 let data = structuredClone(DEFAULT), online = false;
-const fromRow = r => ({ id:r.id, a:r.action, r:r.responsable, c:r.commission, d:r.echeance, m:r.reunion, s:r.statut });
+const fromRow = r => ({ id:r.id, a:r.action, r:r.responsable, c:r.commission, d:r.echeance, m:r.reunion, s:r.statut, k:r.commentaire || '', u:r.updated_at });
 const setSync = t => { const el = document.getElementById('sync'); if (el) el.textContent = t; };
 async function load() {
   try {
@@ -141,6 +145,7 @@ async function load() {
     data = (await res.json()).map(fromRow); online = true;
     setSync('Statuts partagés – mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }));
   } catch (e) { online = false; setSync('Hors ligne : affichage des statuts du dernier compte rendu'); }
+  if (document.activeElement && document.activeElement.classList.contains('cm')) return; // ne pas effacer une saisie en cours
   render();
 }
 async function rpc(fn, body) {
@@ -171,7 +176,8 @@ function render() {
       <td class="due">${fmt(x.d)}</td>
       <td class="hide-m">${esc(x.m)} réunion</td>
       <td class="st"><select data-i="${x.i}">${STATUTS.map(s => `<option${s === x.s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
-    </tr>`).join('') || '<tr><td colspan="5">Aucune action.</td></tr>';
+      <td class="cm-cell"><textarea class="cm" data-i="${x.i}" maxlength="500" rows="2" placeholder="Ajouter un commentaire…">${esc(x.k || '')}</textarea><span class="cm-ok" data-ok="${x.i}"></span></td>
+    </tr>`).join('') || '<tr><td colspan="6">Aucune action.</td></tr>';
 
   const n = data.length, done = data.filter(x => x.s === 'Réalisé').length;
   const late = data.filter(isLate).length, doing = data.filter(x => x.s === 'En cours').length;
@@ -221,7 +227,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 $('bPrint').addEventListener('click', () => window.print());
 $('bExport').addEventListener('click', () => {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  const csv = 'Action;Responsable;Échéance;Réunion;Statut\n' + data.map(x => [x.a, x.r, x.d, x.m, x.s].map(q).join(';')).join('\n');
+  const csv = 'Action;Responsable;Échéance;Réunion;Statut;Commentaire\n' + data.map(x => [x.a, x.r, x.d, x.m, x.s, x.k || ''].map(q).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type:'text/csv' }));
   a.download = 'suivi-actions-secteur8.csv'; a.click();
@@ -230,6 +236,16 @@ let deferred;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('bInstall').hidden = false; });
 $('bInstall').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('bInstall').hidden = true; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Enregistrement des commentaires à la sortie du champ
+$('rows').addEventListener('focusout', async e => {
+  if (!e.target.classList.contains('cm')) return;
+  const x = data[e.target.dataset.i], v = e.target.value.trim();
+  if (v === (x.k || '')) return;
+  const ok = document.querySelector(`[data-ok="${e.target.dataset.i}"]`);
+  if (!online) { alert('Pas de connexion à la base : le commentaire ne peut pas être enregistré.'); return; }
+  try { await rpc('set_commentaire', { p_id: x.id, p_commentaire: v }); x.k = v; if (ok) ok.textContent = '✓ enregistré'; setTimeout(load, 1200); }
+  catch (err) { alert('Enregistrement du commentaire impossible. Réessayez.'); }
+});
 render();
 load();
 </script>
