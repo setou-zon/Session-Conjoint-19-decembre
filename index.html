@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Suivi des actions – Session conjointe Secteur 8</title>
+<meta name="theme-color" content="#0E3D5E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Suivi S8">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -20,6 +27,9 @@
   .kpi b { display:block; font-size:30px; color:var(--navy); line-height:1.1; }
   .kpi span { color:var(--grey); font-size:15px; }
   .kpi.red { border-top-color:var(--red); } .kpi.red b { color:var(--red); }
+  .stack { display:flex; height:9px; background:#E5E9EE; margin:8px 0 4px; } .stack i { display:block; height:100%; transition:width .4s; }
+  .b-done { background:#3A7D44; } .b-doing { background:#E0A800; } .b-plan { background:#5B8DC9; }
+  .pct { float:right; color:var(--navy); font-size:16px; } .legend { margin-top:2px; }
   .bar { height:8px; background:#E5E9EE; margin-top:8px; } .bar i { display:block; height:100%; background:var(--navy); }
   h2 { color:var(--navy); font-size:22px; margin:26px 0 10px; border-bottom:2px solid var(--navy); padding-bottom:4px; }
   .filters { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px; }
@@ -34,7 +44,7 @@
   tr.s-Réalisé td.act { color:var(--grey); text-decoration:line-through; }
   td.st select { width:100%; background:transparent; border:none; padding:2px; }
   .tag { display:inline-block; font-size:13px; color:var(--red); font-weight:600; }
-  .comm { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+  .comm { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
   .card { background:#fff; border:1px solid var(--line); padding:12px 14px; }
   .card h3 { margin:0 0 2px; color:var(--red); font-size:18px; }
   .card small { color:var(--grey); display:block; line-height:1.35; }
@@ -60,6 +70,7 @@
     <span class="tools" style="margin-left:auto;display:flex;gap:8px">
       <button class="ghost" id="bExport" title="Télécharger les statuts au format CSV">Exporter CSV</button>
       <button class="ghost" id="bPrint">Imprimer</button>
+      <button id="bInstall" hidden>Installer l’app</button>
       <button class="ghost" id="bReset" title="Recharger les statuts partagés">Actualiser</button>
     </span>
   </div>
@@ -94,6 +105,7 @@ const COMMISSIONS = [
   { nom:'Finances', pres:'Trésorier du club Trade Star', vice:'Leader du club Select Advanced', role:'Collecte des cotisations repas, budget prévisionnel, règlement des factures.' },
   { nom:'Communication', pres:'VPRP du club UN&PARTNERS', vice:'Président du club Select Advanced', role:'Promotion de l’événement et visuels pour mobiliser les membres des 5 clubs.' },
   { nom:'Programme', pres:'Scarlett ZONGO', vice:'VPE du club Ouaga Éveil', role:'Élaboration du programme, répartition des rôles et des discours.' },
+  { nom:'Clubs', pres:'Présidents des 5 clubs', vice:'VPE des 5 clubs', role:'Mobilisation des membres (objectif : 60 participants).' },
 ];
 
 // c = commission utilisée pour le filtre
@@ -124,7 +136,7 @@ const fromRow = r => ({ id:r.id, a:r.action, r:r.responsable, c:r.commission, d:
 const setSync = t => { const el = document.getElementById('sync'); if (el) el.textContent = t; };
 async function load() {
   try {
-    const res = await fetch(SB_URL + '/rest/v1/suivi_actions?select=*&order=id', { headers: H });
+    const res = await fetch(SB_URL + '/rest/v1/suivi_actions?select=*&order=id', { headers: H, cache: 'no-store' });
     if (!res.ok) throw new Error(res.status);
     data = (await res.json()).map(fromRow); online = true;
     setSync('Statuts partagés – mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }));
@@ -171,12 +183,15 @@ function render() {
     <div class="kpi red"><b>${late}</b><span>actions en retard</span></div>`;
 
   $('comm').innerHTML = COMMISSIONS.map(c => {
-    const a = data.filter(x => x.c === c.nom), d = a.filter(x => x.s === 'Réalisé').length;
-    return `<div class="card"><h3>${esc(c.nom)}</h3>
+    const a = data.filter(x => x.c === c.nom), n = a.length || 1;
+    const k = s => a.filter(x => x.s === s).length, d = k('Réalisé'), e = k('En cours'), p = k('Prévu'), f = k('À faire');
+    const l = a.filter(isLate).length, pct = a.length ? Math.round(d / a.length * 100) : 0;
+    return `<div class="card"><h3>${esc(c.nom)} <span class="pct">${pct} %</span></h3>
       <small><b>Présidence :</b> ${esc(c.pres)}<br><b>Vice-présidence :</b> ${esc(c.vice)}</small>
       <small style="margin-top:6px">${esc(c.role)}</small>
-      <div class="bar"><i style="width:${a.length ? d / a.length * 100 : 0}%"></i></div>
-      <small>${d} / ${a.length} actions réalisées</small></div>`;
+      <div class="stack" title="Réalisé / En cours / Prévu / À faire">
+        <i class="b-done" style="width:${d / n * 100}%"></i><i class="b-doing" style="width:${e / n * 100}%"></i><i class="b-plan" style="width:${p / n * 100}%"></i></div>
+      <small class="legend"><b>${d}</b> réalisée(s) · <b>${e}</b> en cours · <b>${p}</b> prévue(s) · <b>${f}</b> à faire${l ? ` · <span class="tag">${l} en retard</span>` : ''}</small></div>`;
   }).join('');
 
   const nd = new Date(NEXT.date + 'T00:00:00');
@@ -187,6 +202,7 @@ $('rows').addEventListener('change', async e => {
   if (!e.target.dataset.i) return;
   const x = data[e.target.dataset.i];
   if (!online) { alert('Pas de connexion à la base : le statut ne peut pas être enregistré.'); return render(); }
+  x.s = e.target.value; render();
   try { await rpc('set_statut', { p_id: x.id, p_statut: e.target.value }); } catch (err) { alert('Enregistrement impossible. Réessayez.'); }
   load();
 });
@@ -210,6 +226,10 @@ $('bExport').addEventListener('click', () => {
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type:'text/csv' }));
   a.download = 'suivi-actions-secteur8.csv'; a.click();
 });
+let deferred;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('bInstall').hidden = false; });
+$('bInstall').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('bInstall').hidden = true; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
 load();
 </script>

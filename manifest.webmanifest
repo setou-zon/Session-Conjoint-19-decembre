@@ -1,0 +1,16 @@
+{
+  "name": "Suivi des actions – Session conjointe Secteur 8",
+  "short_name": "Suivi S8",
+  "description": "Suivi des actions de la session conjointe du Secteur 8 – 19 décembre 2026",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F8FA",
+  "theme_color": "#0E3D5E",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
