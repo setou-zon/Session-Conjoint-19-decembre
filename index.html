@@ -54,7 +54,40 @@
   .card small { color:var(--grey); display:block; line-height:1.35; }
   form.add { display:grid; grid-template-columns:2fr 1.2fr 1fr auto; gap:8px; margin-top:12px; }
   footer { color:var(--grey); font-size:14px; margin-top:30px; text-align:center; }
-  @media (max-width:700px){ form.add{grid-template-columns:1fr;} td,th{font-size:15px;} .hide-m{display:none;} }
+  .tools { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  @media (max-width:700px){
+    body { font-size:16px; }
+    header { padding:16px 14px 14px; position:sticky; top:0; z-index:5; }
+    header h1 { font-size:22px; } header p { font-size:14px; }
+    main { padding:12px 10px 40px; }
+    .kpis { grid-template-columns:1fr 1fr; gap:8px; }
+    .kpi { padding:10px; } .kpi b { font-size:24px; } .kpi span { font-size:13px; }
+    h2 { font-size:20px; margin-top:20px; }
+    .filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .filters input { grid-column:1 / -1; }
+    .tools { grid-column:1 / -1; margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); }
+    select, input, button { font-size:16px; min-height:44px; }
+    /* Tableau -> cartes */
+    table, tbody, tr, td { display:block; width:100%; }
+    thead { display:none; }
+    tbody tr { background:#fff; border:1px solid var(--line); border-left:5px solid var(--navy); margin-bottom:12px; padding:10px 12px; }
+    tr.s-Réalisé { border-left-color:#3A7D44; } tr.s-En-cours { border-left-color:#E0A800; } tr.s-Prévu { border-left-color:#5B8DC9; }
+    tr.late { border-left-color:var(--red); }
+    td { border:none; padding:3px 0; }
+    td.act { font-weight:600; font-size:17px; padding-bottom:6px; }
+    td.resp, td.due { display:flex; gap:6px; font-size:15px; }
+    td[data-l]::before { content:attr(data-l) " :"; color:var(--grey); min-width:92px; flex-shrink:0; }
+    td.st { display:flex; align-items:center; gap:6px; margin-top:6px; border-radius:4px; }
+    td.st select { border:1px solid var(--line); background:#fff; min-height:44px; padding:6px 8px; }
+    tr.s-Réalisé td.st, tr.s-En-cours td.st, tr.s-Prévu td.st { background:transparent; }
+    tr.s-Réalisé td.st select { background:var(--done); } tr.s-En-cours td.st select { background:var(--doing); } tr.s-Prévu td.st select { background:var(--plan); }
+    td.cm-cell { padding:6px 0 0; }
+    textarea.cm { border-color:var(--line); background:#FBFCFD; font-size:16px; min-height:48px; }
+    .hide-m { display:none !important; }
+    form.add { grid-template-columns:1fr; }
+    .comm { grid-template-columns:1fr; }
+    #bPrint { display:none; }
+  }
   @media print { header{background:#fff;color:var(--navy);} .filters,form.add,.tools{display:none;} }
 </style>
 </head>
@@ -71,7 +104,7 @@
     <select id="fComm"><option value="">Toutes les commissions</option></select>
     <select id="fStat"><option value="">Tous les statuts</option></select>
     <input id="fText" type="search" placeholder="Rechercher…">
-    <span class="tools" style="margin-left:auto;display:flex;gap:8px">
+    <span class="tools">
       <button class="ghost" id="bExport" title="Télécharger les statuts au format CSV">Exporter CSV</button>
       <button class="ghost" id="bPrint">Imprimer</button>
       <button id="bInstall" hidden>Installer l’app</button>
@@ -172,10 +205,10 @@ function render() {
   $('rows').innerHTML = list.map(x => `
     <tr class="s-${x.s.replace(' ', '-')}${isLate(x) ? ' late' : ''}">
       <td class="act">${esc(x.a)}${isLate(x) ? ' <span class="tag">· en retard</span>' : ''}</td>
-      <td>${esc(x.r)}</td>
-      <td class="due">${fmt(x.d)}</td>
+      <td class="resp" data-l="Responsable">${esc(x.r)}</td>
+      <td class="due" data-l="Échéance">${fmt(x.d)}</td>
       <td class="hide-m">${esc(x.m)} réunion</td>
-      <td class="st"><select data-i="${x.i}">${STATUTS.map(s => `<option${s === x.s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
+      <td class="st" data-l="Statut"><select data-i="${x.i}">${STATUTS.map(s => `<option${s === x.s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
       <td class="cm-cell"><textarea class="cm" data-i="${x.i}" maxlength="500" rows="2" placeholder="Ajouter un commentaire…">${esc(x.k || '')}</textarea><span class="cm-ok" data-ok="${x.i}"></span></td>
     </tr>`).join('') || '<tr><td colspan="6">Aucune action.</td></tr>';
 
