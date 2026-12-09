@@ -60,7 +60,7 @@
     <span class="tools" style="margin-left:auto;display:flex;gap:8px">
       <button class="ghost" id="bExport" title="Télécharger les statuts au format CSV">Exporter CSV</button>
       <button class="ghost" id="bPrint">Imprimer</button>
-      <button class="ghost" id="bReset" title="Revenir aux statuts du dernier compte rendu">Réinitialiser</button>
+      <button class="ghost" id="bReset" title="Recharger les statuts partagés">Actualiser</button>
     </span>
   </div>
   <table>
@@ -80,7 +80,7 @@
   <h2>Prochaine réunion</h2>
   <p id="next"></p>
 
-  <footer>Les statuts modifiés sont enregistrés dans ce navigateur. Rapporteur : M. Jean-Pierre MOUZELE.</footer>
+  <footer><span id="sync">Connexion…</span> · Rapporteur : M. Jean-Pierre MOUZELE.</footer>
 </main>
 
 <script>
@@ -115,11 +115,26 @@ const DEFAULT = [
   { a:'Mobiliser les membres (objectif : 60 participants)', r:'Chaque club / VPE', c:'Clubs', d:'2026-12-18', m:'2e', s:'En cours' },
 ];
 
-const KEY = 'suivi-secteur8-v1';
-let data;
-try { data = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { data = null; }
-if (!Array.isArray(data)) data = structuredClone(DEFAULT);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
+// Base de données partagée (Supabase). La clé publique ne permet que lecture, changement de statut et ajout.
+const SB_URL = 'https://didtcctmmkhostpwccpq.supabase.co';
+const SB_KEY = 'sb_publishable_jVKCNJE9bVhBlkYKx60kmA__1iOnhnb';
+const H = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+let data = structuredClone(DEFAULT), online = false;
+const fromRow = r => ({ id:r.id, a:r.action, r:r.responsable, c:r.commission, d:r.echeance, m:r.reunion, s:r.statut });
+const setSync = t => { const el = document.getElementById('sync'); if (el) el.textContent = t; };
+async function load() {
+  try {
+    const res = await fetch(SB_URL + '/rest/v1/suivi_actions?select=*&order=id', { headers: H });
+    if (!res.ok) throw new Error(res.status);
+    data = (await res.json()).map(fromRow); online = true;
+    setSync('Statuts partagés – mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }));
+  } catch (e) { online = false; setSync('Hors ligne : affichage des statuts du dernier compte rendu'); }
+  render();
+}
+async function rpc(fn, body) {
+  const res = await fetch(SB_URL + '/rest/v1/rpc/' + fn, { method:'POST', headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await res.text());
+}
 
 const today = new Date(); today.setHours(0,0,0,0);
 const fmt = iso => new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long' });
@@ -168,16 +183,25 @@ function render() {
   $('next').textContent = nd >= today ? NEXT.label : 'Date de la prochaine réunion à confirmer (dernière : ' + NEXT.label + ').';
 }
 
-$('rows').addEventListener('change', e => { if (e.target.dataset.i) { data[e.target.dataset.i].s = e.target.value; save(); render(); } });
+$('rows').addEventListener('change', async e => {
+  if (!e.target.dataset.i) return;
+  const x = data[e.target.dataset.i];
+  if (!online) { alert('Pas de connexion à la base : le statut ne peut pas être enregistré.'); return render(); }
+  try { await rpc('set_statut', { p_id: x.id, p_statut: e.target.value }); } catch (err) { alert('Enregistrement impossible. Réessayez.'); }
+  load();
+});
 ['fComm','fStat'].forEach(id => $(id).addEventListener('change', render));
 $('fText').addEventListener('input', render);
 $('addForm').addEventListener('submit', e => {
   e.preventDefault(); const f = e.target;
   const r = f.r.value.trim(), c = COMMISSIONS.find(k => r.toLowerCase().includes(k.nom.toLowerCase()));
-  data.push({ a:f.a.value.trim(), r, c: c ? c.nom : 'Autres', d:f.d.value, m:'Nouvelle', s:'À faire' });
-  save(); f.reset(); render();
+  if (!online) { alert('Pas de connexion à la base : l’action ne peut pas être ajoutée.'); return; }
+  rpc('add_action', { p_action: f.a.value.trim(), p_responsable: r, p_commission: c ? c.nom : 'Autres', p_echeance: f.d.value })
+    .then(() => { f.reset(); load(); }).catch(() => alert('Ajout impossible. Réessayez.'));
 });
-$('bReset').addEventListener('click', () => { if (!confirm('Revenir aux statuts du dernier compte rendu ? Vos changements seront perdus.')) return; data = structuredClone(DEFAULT); save(); render(); });
+$('bReset').addEventListener('click', load);
+setInterval(load, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 $('bPrint').addEventListener('click', () => window.print());
 $('bExport').addEventListener('click', () => {
   const q = v => '"' + String(v).replace(/"/g, '""') + '"';
@@ -187,6 +211,7 @@ $('bExport').addEventListener('click', () => {
   a.download = 'suivi-actions-secteur8.csv'; a.click();
 });
 render();
+load();
 </script>
 </body>
 </html>
